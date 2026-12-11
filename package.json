@@ -10,10 +10,10 @@
     "test:e2e": "astro build && playwright test"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.49.4",
-    "astro": "7.4.5"
+    "@supabase/supabase-js": "2.120.0",
+    "astro": "7.4.14"
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0"
+    "@playwright/test": "1.65.2"
   }
 }
