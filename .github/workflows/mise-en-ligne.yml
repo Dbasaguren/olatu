@@ -1,11 +1,12 @@
-# Teste, construit (Astro) et met en ligne le site sur GitHub Pages à chaque push sur main.
-# Une seule fois avant : Settings > Pages > Build and deployment > Source : « GitHub Actions ».
-# (Si le site passe sur Cloudflare Pages, ce fichier peut être supprimé : Cloudflare construit lui-même.)
+# Teste et construit le site à chaque pull request ; le met en ligne sur GitHub Pages à chaque push sur main.
+# Si un test échoue, rien n'est publié : le site en ligne reste tel quel.
+# Réglage fait une fois : Settings > Pages > Build and deployment > Source : « GitHub Actions ».
 name: Mise en ligne
 
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -14,12 +15,13 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   construire:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,13 +29,28 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
-      - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
+      - name: Tests des calculs
+        run: npm test
+      - name: Construction du site
+        run: npm run build
+      - name: Installation du navigateur de test
+        run: npx playwright install --with-deps chromium
+      - name: Tests dans le navigateur (téléphone et ordinateur)
+        run: npx playwright test
+      - name: Rapport des tests en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-tests
+          path: test-results/
+          retention-days: 7
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
   publier:
+    if: github.event_name != 'pull_request'
     needs: construire
     runs-on: ubuntu-latest
     environment:

@@ -1,0 +1,30 @@
+# Mises à jour automatiques : Dependabot ouvre une pull request par semaine quand une dépendance a une nouvelle version.
+# Les tests (calculs + navigateur) tournent sur chaque pull request : il ne reste qu'à fusionner si tout est vert.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Europe/Paris
+    cooldown:
+      default-days: 7        # attendre une semaine après la sortie d'une version (plus sûr)
+    groups:
+      dependances:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "Dépendances"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "Actions"

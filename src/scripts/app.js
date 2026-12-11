@@ -1206,6 +1206,7 @@ async function visitStart(){
   const {data, error} = await sb.rpc("visit_start", {p_visitor:VISITOR, p_device:deviceName()});
   visitStarting = false;
   if(error){ console.warn("Visite non enregistrée :", error.message); return; }
+  if(!data) return;   // limite de visites atteinte (protection anti-abus côté base) : rien à suivre
   VISIT.id = data; VISIT.ms = 0; VISIT.since = document.hidden ? null : Date.now();
   VISIT.timer = setInterval(visitSave, 30000);
 }

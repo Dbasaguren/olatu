@@ -188,3 +188,49 @@ as $$
 $$;
 revoke execute on function public.admin_visitor_stats() from public, anon;
 grant execute on function public.admin_visitor_stats() to authenticated;
+
+-- Ajout 2026-12 : protection contre les fausses visites (quelqu'un qui appellerait visit_start en boucle).
+-- • même navigateur : 30 nouvelles visites par heure au plus, ensuite on reprend sa dernière visite ;
+-- • même adresse IP tronquée : 300 nouvelles visites par heure au plus ;
+-- • tout le site : 5 000 nouvelles visites par heure au plus.
+-- Au-delà, rien n'est enregistré (l'appli continue de marcher normalement).
+create index if not exists visits_visitor_started_idx on public.visits(visitor, started_at);
+create index if not exists visits_ip_started_idx on public.visits(ip, started_at);
+create index if not exists visits_started_idx on public.visits(started_at);
+
+create or replace function public.visit_start(p_visitor text, p_device text)
+returns uuid
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  h json := coalesce(nullif(current_setting('request.headers', true), ''), '{}')::json;
+  raw text := trim(split_part(coalesce(h->>'cf-connecting-ip', h->>'x-forwarded-for', h->>'x-real-ip', ''), ',', 1));
+  tip text;
+  vid uuid;
+begin
+  if p_visitor is null or p_visitor !~ '^[0-9a-z-]{8,64}$' then raise exception 'visiteur invalide'; end if;
+  tip := case
+    when raw ~ '^\d+\.\d+\.\d+\.\d+$' then regexp_replace(raw, '\.\d+$', '.0')
+    when raw like '%:%' then array_to_string((string_to_array(raw, ':'))[1:3], ':') || '::'
+    else null end;
+
+  if (select count(*) from public.visits where visitor = p_visitor and started_at > now() - interval '1 hour') >= 30 then
+    select id into vid from public.visits where visitor = p_visitor order by started_at desc limit 1;
+    return vid;
+  end if;
+  if tip is not null and (select count(*) from public.visits where ip = tip and started_at > now() - interval '1 hour') >= 300 then
+    return null;
+  end if;
+  if (select count(*) from public.visits where started_at > now() - interval '1 hour') >= 5000 then
+    return null;
+  end if;
+
+  delete from public.visits where last_seen < now() - interval '13 months';
+  insert into public.visits (user_id, visitor, device, ip, country)
+  values (auth.uid(), p_visitor, left(p_device, 40), tip, left(h->>'cf-ipcountry', 2))
+  returning id into vid;
+  return vid;
+end;
+$$;
+revoke execute on function public.visit_start(text, text) from public;
+grant execute on function public.visit_start(text, text) to anon, authenticated;
